@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Wix ↔ HubSpot Sync Dashboard</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=Manrope:wght@400;600&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="bg-glow"></div>
+    <main class="shell">
+      <header class="hero card">
+        <p class="eyebrow">Self Hosted App</p>
+        <h1>Wix ↔ HubSpot Integration</h1>
+        <p>Connect HubSpot, configure mapping rules, and keep contacts and leads in sync.</p>
+      </header>
+
+      <section class="card controls">
+        <label>
+          Tenant ID
+          <input id="tenantId" placeholder="tenant-001" />
+        </label>
+        <label>
+          API Key
+          <input id="apiKey" type="password" placeholder="x-app-api-key" />
+        </label>
+        <div class="button-row">
+          <button id="loadStatus" class="ghost">Load status</button>
+          <button id="connectHubspot">Connect HubSpot</button>
+          <button id="disconnectHubspot" class="warn">Disconnect</button>
+        </div>
+        <p id="statusText" class="status"></p>
+      </section>
+
+      <section class="card">
+        <div class="table-header">
+          <h2>Field Mapping</h2>
+          <button id="addRow" class="ghost">Add row</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Wix field</th>
+                <th>HubSpot property</th>
+                <th>Direction</th>
+                <th>Transform</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="mappingBody"></tbody>
+          </table>
+        </div>
+        <div class="button-row">
+          <button id="saveMappings">Save mapping</button>
+        </div>
+      </section>
+    </main>
+
+    <template id="mappingRowTemplate">
+      <tr>
+        <td><select data-key="wixField"></select></td>
+        <td><select data-key="hubspotProperty"></select></td>
+        <td>
+          <select data-key="direction">
+            <option value="wix_to_hubspot">Wix → HubSpot</option>
+            <option value="hubspot_to_wix">HubSpot → Wix</option>
+            <option value="bidirectional">Bi-directional</option>
+          </select>
+        </td>
+        <td>
+          <select data-key="transform">
+            <option value="none">None</option>
+            <option value="trim">Trim</option>
+            <option value="lowercase">Lowercase</option>
+            <option value="uppercase">Uppercase</option>
+          </select>
+        </td>
+        <td><button class="delete-row ghost" type="button">Delete</button></td>
+      </tr>
+    </template>
+
+    <script type="module" src="./ui.js"></script>
+  </body>
+</html>
