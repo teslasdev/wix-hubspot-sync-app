@@ -112,8 +112,14 @@ export class HubSpotService {
     return response.json();
   }
 
-  async getContactById(tenantId, contactId) {
-    return this.apiCall(tenantId, `/crm/v3/objects/contacts/${contactId}`);
+  async getContactById(tenantId, contactId, properties = []) {
+    const query = new URLSearchParams();
+    for (const property of properties) {
+      query.append("properties", property);
+    }
+
+    const suffix = query.toString() ? `?${query.toString()}` : "";
+    return this.apiCall(tenantId, `/crm/v3/objects/contacts/${contactId}${suffix}`);
   }
 
   async searchContactByEmail(tenantId, email) {
@@ -164,6 +170,44 @@ export class HubSpotService {
       method: "POST",
       body: JSON.stringify({ properties })
     });
+  }
+
+  async ensureContactProperties(tenantId, propertyDefs) {
+    const existing = await this.listContactProperties(tenantId);
+    const existingNames = new Set(existing.map((p) => p.name));
+
+    for (const def of propertyDefs) {
+      if (existingNames.has(def.name)) {
+        continue;
+      }
+
+      try {
+        await this.apiCall(tenantId, "/crm/v3/properties/contacts", {
+          method: "POST",
+          body: JSON.stringify({
+            name: def.name,
+            label: def.label,
+            type: def.type || "string",
+            fieldType: def.fieldType || "text",
+            groupName: def.groupName || "contactinformation",
+            description: def.description || ""
+          })
+        });
+      } catch (err) {
+        // 409 / "already exists" — race or cache miss, safe to ignore.
+        if (err.message.includes("already exists") || err.message.includes("PROPERTY_EXISTS")) {
+          continue;
+        }
+        // 403 means the OAuth token lacks crm.schemas.contacts.write scope.
+        // Log a warning and skip — sync will still work, but loop-tag properties
+        // won't be written until the user adds the scope and reconnects.
+        if (err.message.includes("403") || err.message.includes("MISSING_SCOPES")) {
+          console.warn(`[HubSpot] Cannot provision property '${def.name}': missing schema scope. Skipping.`);
+          continue;
+        }
+        throw err;
+      }
+    }
   }
 
   async listContactProperties(tenantId) {

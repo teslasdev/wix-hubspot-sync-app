@@ -29,6 +29,7 @@ export const config = {
     clientSecret: required("HUBSPOT_CLIENT_SECRET"),
     scopes: (process.env.HUBSPOT_SCOPES || "crm.objects.contacts.read crm.objects.contacts.write oauth")
       .split(" ")
+      .map((scope) => scope.trim())
       .filter(Boolean),
     tokenUrl: "https://api.hubapi.com/oauth/v1/token",
     authorizeUrl: "https://app.hubspot.com/oauth/authorize",

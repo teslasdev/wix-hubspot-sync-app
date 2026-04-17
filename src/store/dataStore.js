@@ -154,6 +154,35 @@ export class DataStore {
     return false;
   }
 
+  // Returns the ISO timestamp of the most recent sync record for a given entity.
+  getLastSyncTimestamp(tenantId, entityType, entityId) {
+    for (let i = this.state.syncJournal.length - 1; i >= 0; i -= 1) {
+      const record = this.state.syncJournal[i];
+      if (
+        record.tenantId === tenantId &&
+        record.entityType === entityType &&
+        record.entityId === entityId
+      ) {
+        return record.at;
+      }
+    }
+    return null;
+  }
+
+  getRecentSyncJournal(tenantId, limit = 20) {
+    return this.state.syncJournal
+      .filter((r) => r.tenantId === tenantId)
+      .slice(-limit)
+      .reverse();
+  }
+
+  getRecentLeadEvents(tenantId, limit = 20) {
+    return this.state.leadEvents
+      .filter((r) => r.tenantId === tenantId)
+      .slice(-limit)
+      .reverse();
+  }
+
   appendLeadEvent(event) {
     this.state.leadEvents.push(event);
     if (this.state.leadEvents.length > 5000) {

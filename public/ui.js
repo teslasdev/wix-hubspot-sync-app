@@ -92,14 +92,33 @@ function addMappingRow(row = {}) {
 }
 
 function readMappingsFromTable() {
-  return Array.from(mappingBody.querySelectorAll("tr")).map((row) => {
-    return {
-      wixField: row.querySelector('select[data-key="wixField"]').value,
-      hubspotProperty: row.querySelector('select[data-key="hubspotProperty"]').value,
-      direction: row.querySelector('select[data-key="direction"]').value,
-      transform: row.querySelector('select[data-key="transform"]').value
-    };
+  const rows = Array.from(mappingBody.querySelectorAll("tr"));
+  const mappings = [];
+
+  rows.forEach((row, index) => {
+    const wixField = row.querySelector('select[data-key="wixField"]').value;
+    const hubspotProperty = row.querySelector('select[data-key="hubspotProperty"]').value;
+    const direction = row.querySelector('select[data-key="direction"]').value;
+    const transform = row.querySelector('select[data-key="transform"]').value;
+
+    // Ignore rows that are fully blank.
+    if (!wixField && !hubspotProperty) {
+      return;
+    }
+
+    if (!wixField || !hubspotProperty || !direction) {
+      throw new Error(`Row ${index + 1} is incomplete. Choose Wix field, HubSpot property, and direction.`);
+    }
+
+    mappings.push({
+      wixField,
+      hubspotProperty,
+      direction,
+      transform
+    });
   });
+
+  return mappings;
 }
 
 async function loadStatus() {
@@ -138,23 +157,7 @@ async function connectHubSpot() {
 
   const url = new URL("/api/oauth/hubspot/start", window.location.origin);
   url.searchParams.set("tenantId", tenantId);
-  url.searchParams.set("x", "1");
-
-  const response = await fetch(url, {
-    method: "GET",
-    headers: {
-      "x-app-api-key": apiKey
-    },
-    redirect: "manual"
-  });
-
-  if (response.status >= 300 && response.status < 400) {
-    const location = response.headers.get("location");
-    if (location) {
-      window.location.href = location;
-      return;
-    }
-  }
+  url.searchParams.set("apiKey", apiKey);
 
   window.location.href = url.toString();
 }
@@ -173,17 +176,40 @@ async function saveMappings() {
   setStatus(`Saved ${mappings.length} mapping rows`);
 }
 
-function bootstrapTenantFromQuery() {
+async function bootstrapTenantFromQuery() {
   const url = new URL(window.location.href);
-  const tenantId = url.searchParams.get("tenantId");
-  if (tenantId) {
-    tenantIdEl.value = tenantId;
+  const queryTenantId = url.searchParams.get("tenantId");
+  const savedTenantId = localStorage.getItem("tenantId");
+
+  if (queryTenantId) {
+    tenantIdEl.value = queryTenantId;
+  } else if (savedTenantId) {
+    tenantIdEl.value = savedTenantId;
+  } else {
+    try {
+      const response = await fetch("/api/default-tenant");
+      if (response.ok) {
+        const data = await response.json();
+        if (data.tenantId) {
+          tenantIdEl.value = data.tenantId;
+        }
+      }
+    } catch (_error) {
+      // Keep tenant empty if default lookup fails.
+    }
   }
 
   if (url.searchParams.get("connected") === "1") {
     setStatus("HubSpot connected successfully");
   }
 }
+
+tenantIdEl.addEventListener("input", () => {
+  const value = tenantIdEl.value.trim();
+  if (value) {
+    localStorage.setItem("tenantId", value);
+  }
+});
 
 document.getElementById("loadStatus").addEventListener("click", async () => {
   try {

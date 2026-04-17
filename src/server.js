@@ -60,6 +60,12 @@ app.get("/api/health", (_req, res) => {
   });
 });
 
+app.get("/api/default-tenant", (_req, res) => {
+  return res.json({
+    tenantId: config.wix.siteId || ""
+  });
+});
+
 app.get("/api/oauth/hubspot/start", requireApiKey, requireTenant, (req, res) => {
   const nonce = getStateNonce();
   const oauthUrl = hubspotService.buildOAuthUrl(req.tenantId, nonce);
@@ -185,7 +191,20 @@ app.post("/api/webhooks/hubspot", requireApiKey, requireTenant, async (req, res)
         continue;
       }
 
-      const contact = await hubspotService.getContactById(req.tenantId, objectId);
+      const mappings = store.getMappings(req.tenantId);
+      const mappedHubSpotProperties = Array.from(
+        new Set([
+          ...mappings.map((row) => row.hubspotProperty),
+          "email",
+          "firstname",
+          "lastname",
+          "phone",
+          "wix_sync_origin",
+          "wix_sync_id"
+        ])
+      );
+
+      const contact = await hubspotService.getContactById(req.tenantId, objectId, mappedHubSpotProperties);
 
       if (contact?.properties?.wix_sync_origin === "wix") {
         continue;
@@ -218,7 +237,27 @@ app.post("/api/webhooks/wix/form-submission", requireApiKey, requireTenant, asyn
       return res.status(400).json({ error: "submission email is required" });
     }
 
-    const properties = {
+    // Auto-provision custom HubSpot contact properties required for attribution.
+    // Silently skips any property that can't be created due to missing schema scope.
+    const customPropDefs = [
+      { name: "utm_source",               label: "UTM Source",               groupName: "contactinformation" },
+      { name: "utm_medium",               label: "UTM Medium",               groupName: "contactinformation" },
+      { name: "utm_campaign",             label: "UTM Campaign",             groupName: "contactinformation" },
+      { name: "utm_term",                 label: "UTM Term",                 groupName: "contactinformation" },
+      { name: "utm_content",              label: "UTM Content",              groupName: "contactinformation" },
+      { name: "wix_page_url",             label: "Wix Page URL",             groupName: "contactinformation" },
+      { name: "wix_referrer",             label: "Wix Referrer",             groupName: "contactinformation" },
+      { name: "wix_submission_timestamp", label: "Wix Submission Timestamp", groupName: "contactinformation" }
+    ];
+    await hubspotService.ensureContactProperties(req.tenantId, customPropDefs);
+
+    // Fetch which properties actually exist so we don't write to non-existent ones.
+    const existingProps = await hubspotService.listContactProperties(req.tenantId);
+    const existingPropNames = new Set(existingProps.map((p) => p.name));
+
+    // Build full properties object, then strip out any custom ones that don't exist
+    // in this HubSpot portal (happens when schema scope is missing).
+    const allProperties = {
       email,
       firstname: submission.firstName || submission.fields?.firstName || "",
       lastname: submission.lastName || submission.fields?.lastName || "",
@@ -236,6 +275,14 @@ app.post("/api/webhooks/wix/form-submission", requireApiKey, requireTenant, asyn
       lifecyclestage: "lead"
     };
 
+    // Standard properties always exist; custom ones only if provisioned.
+    const standardProps = new Set(["email", "firstname", "lastname", "phone", "company", "jobtitle", "lifecyclestage"]);
+    const properties = Object.fromEntries(
+      Object.entries(allProperties).filter(
+        ([k]) => standardProps.has(k) || existingPropNames.has(k)
+      )
+    );
+
     const upserted = await hubspotService.upsertContact({
       tenantId: req.tenantId,
       email,
@@ -246,14 +293,14 @@ app.post("/api/webhooks/wix/form-submission", requireApiKey, requireTenant, asyn
       tenantId: req.tenantId,
       email,
       hubSpotContactId: upserted.id,
-      pageUrl: properties.wix_page_url,
-      referrer: properties.wix_referrer,
+      pageUrl: allProperties.wix_page_url,
+      referrer: allProperties.wix_referrer,
       utm: {
-        utm_source: properties.utm_source,
-        utm_medium: properties.utm_medium,
-        utm_campaign: properties.utm_campaign,
-        utm_term: properties.utm_term,
-        utm_content: properties.utm_content
+        utm_source: allProperties.utm_source,
+        utm_medium: allProperties.utm_medium,
+        utm_campaign: allProperties.utm_campaign,
+        utm_term: allProperties.utm_term,
+        utm_content: allProperties.utm_content
       },
       createdAt: nowIso()
     });
@@ -262,6 +309,13 @@ app.post("/api/webhooks/wix/form-submission", requireApiKey, requireTenant, asyn
   } catch (error) {
     return res.status(500).json({ error: error.message });
   }
+});
+
+app.get("/api/debug/journal", requireApiKey, requireTenant, (req, res) => {
+  const limit = Math.min(Number(req.query.limit || 20), 200);
+  const journal = store.getRecentSyncJournal(req.tenantId, limit);
+  const leads = store.getRecentLeadEvents(req.tenantId, limit);
+  return res.json({ journal, leads });
 });
 
 app.use(express.static(path.resolve(__dirname, "../public")));

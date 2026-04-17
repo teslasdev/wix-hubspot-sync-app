@@ -54,6 +54,70 @@ export function validateMappings(mappings) {
   };
 }
 
+function firstArrayValue(items, key) {
+  if (!Array.isArray(items) || items.length === 0) {
+    return null;
+  }
+
+  const first = items[0];
+  if (first == null) {
+    return null;
+  }
+
+  if (typeof first === "string") {
+    return first;
+  }
+
+  if (typeof first === "object") {
+    return first[key] ?? first.value ?? null;
+  }
+
+  return null;
+}
+
+export function getWixFieldValue(wixContact, fieldName) {
+  const direct = wixContact?.fields?.[fieldName] ?? wixContact?.[fieldName];
+  if (direct != null) {
+    return direct;
+  }
+
+  if (fieldName === "email") {
+    return (
+      wixContact?.primaryInfo?.email ||
+      firstArrayValue(wixContact?.info?.emails, "email") ||
+      wixContact?.info?.email ||
+      null
+    );
+  }
+
+  if (fieldName === "firstName") {
+    return wixContact?.info?.name?.first || wixContact?.name?.first || null;
+  }
+
+  if (fieldName === "lastName") {
+    return wixContact?.info?.name?.last || wixContact?.name?.last || null;
+  }
+
+  if (fieldName === "phone") {
+    return (
+      wixContact?.primaryInfo?.phone ||
+      firstArrayValue(wixContact?.info?.phones, "phone") ||
+      wixContact?.info?.phone ||
+      null
+    );
+  }
+
+  if (fieldName === "company") {
+    return wixContact?.info?.company || null;
+  }
+
+  if (fieldName === "jobTitle") {
+    return wixContact?.info?.jobTitle || null;
+  }
+
+  return null;
+}
+
 export function mapFromWixToHubSpot(wixContact, mappings) {
   const properties = {};
 
@@ -62,7 +126,7 @@ export function mapFromWixToHubSpot(wixContact, mappings) {
       continue;
     }
 
-    const value = wixContact.fields?.[row.wixField] ?? wixContact[row.wixField];
+    const value = getWixFieldValue(wixContact, row.wixField);
     if (value == null) {
       continue;
     }
