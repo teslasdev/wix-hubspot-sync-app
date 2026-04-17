@@ -1,12 +1,12 @@
 {
   "name": "wix-hubspot-sync-app",
   "version": "1.0.0",
-  "description": "Self-hosted Wix ↔ HubSpot bi-directional sync integration",
+  "description": "Self-hosted Wix \u2194 HubSpot bi-directional sync integration",
   "type": "module",
   "main": "src/server.js",
   "scripts": {
-    "dev": "node --watch src/server.js",
-    "start": "node src/server.js",
+    "dev": "node init && node --watch src/server.js",
+    "start": "node init && node src/server.js",
     "check": "node --check src/server.js",
     "test:sync": "node scripts/test-sync.js"
   },
